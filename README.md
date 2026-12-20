@@ -1,5 +1,7 @@
 # ClaimGuard
 
+[![CI](https://github.com/sharatchandrasai999-sketch/claim-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/sharatchandrasai999-sketch/claim-guard/actions/workflows/ci.yml)
+
 ClaimGuard audits a Medicare claim before it is submitted, checks it against real CMS coverage rules, and tells you exactly what is missing before the payer can deny it. It reads a Synthea FHIR bundle or a plain claim JSON file, runs a deterministic rule check, maps each problem to the denial code the payer would have returned, and drafts the clinical justification. A person reviews anything risky before it goes out.
 
 ## 30-second quickstart

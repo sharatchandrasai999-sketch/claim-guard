@@ -1,8 +1,31 @@
-# ClaimGuard
+# 🏥 ClaimGuard: catch Medicare denials before the payer does
 
-[![CI](https://github.com/sharatchandrasai999-sketch/claim-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/sharatchandrasai999-sketch/claim-guard/actions/workflows/ci.yml)
+[![CI](https://github.com/sharatchandrasai999-sketch/claim-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/sharatchandrasai999-sketch/claim-guard/actions/workflows/ci.yml) ![Python](https://img.shields.io/badge/python-3.11%2B-blue) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688) ![React](https://img.shields.io/badge/React%20%2B%20TS-dashboard-61dafb) ![FHIR](https://img.shields.io/badge/FHIR-Synthea-orange) ![License](https://img.shields.io/github/license/sharatchandrasai999-sketch/claim-guard)
 
-ClaimGuard audits a Medicare claim before it is submitted, checks it against real CMS coverage rules, and tells you exactly what is missing before the payer can deny it. It reads a Synthea FHIR bundle or a plain claim JSON file, runs a deterministic rule check, maps each problem to the denial code the payer would have returned, and drafts the clinical justification. A person reviews anything risky before it goes out.
+**Will this claim be paid, or will it come back as CO-15 in three weeks?**
+
+ClaimGuard audits a Medicare claim before it is submitted, checks it against real CMS coverage rules, and tells you exactly what is missing before the payer can deny it. It reads a Synthea FHIR bundle or a plain claim JSON file, runs a deterministic rule check, maps each problem to the denial code the payer would have returned, and drafts the clinical justification. A person reviews anything risky before it goes out. On its 20-case eval set it scores **100% accuracy (20/20)**, catching **8/8 likely denials** and **4/4 missing-documentation cases**, backed by **31 passing tests**.
+
+| | |
+|---|---|
+| ▶️ **Run it** | `make install && make demo` (no key, no server), or `make serve` for the dashboard |
+| 💻 **Code** | this repo: `src/claimguard/` (engine, API) and `frontend/` (dashboard) |
+| 📏 **Proof** | [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/VERIFICATION.md](docs/VERIFICATION.md) |
+
+![ClaimGuard dashboard: Botox claim with no prior auth returns NEEDS_PRIOR_AUTH with CO-15 and CO-17 findings and a justification draft](docs/screenshots/dashboard.png)
+
+---
+
+## The problem
+
+A denied claim costs a clinic twice: once in lost or delayed payment, and again in staff time to fix and resubmit it. Most denials are predictable from the paperwork: a missing prior authorization, a diagnosis the policy does not cover, a service billed too soon. ClaimGuard checks those rules *before* submission, while the fix is still cheap.
+
+| At a glance | |
+|---|---|
+| Inputs | Synthea FHIR bundle or claim JSON |
+| Rules | seeded CMS pack: LCD L39857, L34049, L33631, NCD 190.23 |
+| Verdicts | `READY_TO_SUBMIT`, `NEEDS_DOCUMENTATION`, `NEEDS_PRIOR_AUTH`, `LIKELY_DENIED`, `NEEDS_HUMAN_REVIEW` |
+| Who decides | the rule engine; a model may only word the justification |
 
 ## 30-second quickstart
 
@@ -42,6 +65,28 @@ make serve
 Then open http://127.0.0.1:8000, load a sample, and press Run audit.
 
 ## How it works, in plain words
+
+```mermaid
+flowchart LR
+    A[FHIR bundle<br/>or claim JSON] --> B[Parse<br/>fhir.py]
+    B --> C[Rule check<br/>engine.py, no model]
+    P[(CMS rule pack<br/>data/policies)] --> C
+    C --> D{Verdict}
+    D -- READY_TO_SUBMIT --> OK[Submit]
+    D -- needs a fix --> E[Justification draft<br/>justification.py]
+    E --> F[Review queue<br/>store.py]
+    F --> G[Person approves<br/>or rejects]
+```
+
+| Step | What happens | File |
+|---|---|---|
+| 1. Parse | Synthea SNOMED codes become CPT and ICD-10 through a small crosswalk | `fhir.py` |
+| 2. Rule check | covered diagnosis, frequency limit, prior auth, required documents, right MAC for the state, timely filing, duplicates | `engine.py` |
+| 3. Verdict | one of five verdicts, each finding mapped to the would-be denial code (CO-15, CO-17, CO-167, ...) | `engine.py` |
+| 4. Justification | a template by default, Groq only if you set a key | `justification.py` |
+| 5. Review | a person approves or rejects anything that needs a look | `store.py` |
+
+The same flow as plain text:
 
 ```
 FHIR bundle / claim JSON
